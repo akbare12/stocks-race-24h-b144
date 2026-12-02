@@ -93,6 +93,12 @@ function pacerPending(): boolean {
   return false;
 }
 
+// True when `value` sits at least `bps` basis points above `base`, in exact
+// integer arithmetic so breakout, momentum, and take-profit checks agree.
+function atLeastBpsAbove(value: bigint, base: bigint, bps: bigint): boolean {
+  return value * 10_000n >= base * (10_000n + bps);
+}
+
 await runBars({
   onBatch(state, batch) {
     const bar = batch.seq - state.warmupBars;
@@ -196,7 +202,7 @@ await runBars({
       let hitTarget = false;
       let hitStop = false;
       if (nvdaClose !== null && leg.entryPrice > 0n) {
-        hitTarget = nvdaClose * 10_000n >= leg.entryPrice * (10_000n + TAKE_PROFIT_BPS);
+        hitTarget = atLeastBpsAbove(nvdaClose, leg.entryPrice, TAKE_PROFIT_BPS);
         hitStop = nvdaClose * 10_000n <= leg.entryPrice * (10_000n - STOP_LOSS_BPS);
       }
       if (aged || hitTarget || hitStop) queueSell(leg);
@@ -230,8 +236,8 @@ await runBars({
         if (nvdaCloses[i]! > priorHigh) priorHigh = nvdaCloses[i]!;
       }
       const momentumBase = nvdaCloses[nvdaCloses.length - 1 - MOMENTUM_BARS]!;
-      const breaksOut = close * 10_000n >= priorHigh * (10_000n + BREAKOUT_MARGIN_BPS);
-      const hasMomentum = close * 10_000n >= momentumBase * (10_000n + MOMENTUM_MIN_BPS);
+      const breaksOut = atLeastBpsAbove(close, priorHigh, BREAKOUT_MARGIN_BPS);
+      const hasMomentum = atLeastBpsAbove(close, momentumBase, MOMENTUM_MIN_BPS);
       if (breaksOut && hasMomentum) {
         if (queueBuy('breakout', BREAKOUT_SYMBOL, BREAKOUT_NOTIONAL)) {
           lastBreakoutEntryBar = bar;
